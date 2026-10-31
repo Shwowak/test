@@ -147,3 +147,31 @@ test('cloudflare summarize', async () => {
   assert.equal(tunnelState('healthy'), 'online')
   assert.equal(tunnelState('down'), 'offline')
 })
+
+test('kostal compute and modbus read', async () => {
+  const net = await import('node:net')
+  const { default: KostalAdapter, compute, stateName } = await import('../src/devices/adapters/kostal.js')
+  const c = compute({ pv_power: 5000, from_pv: 800, from_grid: 100, from_battery: 0, grid_power: -3000, yield_day: 12345, state: 6, battery_soc: 87 })
+  assert.equal(c.home.consumption, 900)
+  assert.equal(c.grid.grid_export, 3000)
+  assert.equal(c.inverter.yield_day, 12.35)
+  assert.equal(c.inverter.state, 'feed_in')
+  assert.equal(stateName(10), 'standby')
+  const regs = { 100: 4200.5, 172: 4000, 210: 55 }
+  const srv = net.createServer(s => s.on('data', f => {
+    const addr = f.readUInt16BE(8), cnt = f.readUInt16BE(10), tx = f.readUInt16BE(0)
+    if (!(addr in regs) && addr !== 582) { const e = Buffer.from([0, 0, 0, 0, 0, 3, 71, 0x83, 2]); e.writeUInt16BE(tx, 0); return s.write(e) }
+    const b = Buffer.alloc(4); b.writeFloatBE(regs[addr] ?? 0)
+    const data = cnt === 1 ? Buffer.from([0, 0xc8]) : Buffer.concat([b.subarray(2), b.subarray(0, 2)])
+    const h = Buffer.alloc(9); h.writeUInt16BE(tx, 0); h.writeUInt16BE(3 + data.length, 4); h[6] = 71; h[7] = 3; h[8] = data.length
+    s.write(Buffer.concat([h, data]))
+  }))
+  await new Promise(r => srv.listen(0, r))
+  const devs = {}
+  const a = new KostalAdapter({ config: { host: '127.0.0.1', port: srv.address().port } }, { upsert: (id, i) => { devs[id] = { ...i } }, update: (id, v) => Object.assign(devs[id], { v }), setStatus: (s, e) => { devs.status = [s, e] } })
+  await a.poll(); a.client.close(); srv.close()
+  assert.deepEqual(devs.status, ['connected', null])
+  assert.equal(devs['kostal/inverter'].v.pv_power, 4200.5)
+  assert.equal(devs['kostal/battery'].v.battery_soc, 55)
+  assert.equal(devs['kostal/battery'].v.battery_power, 200)
+})
