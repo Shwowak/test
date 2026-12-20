@@ -79,7 +79,8 @@
     "plugin": "Plugin",
     "camera": "Camera",
     "mail": "E-mail",
-    "issues": "Problems"
+    "issues": "Problems",
+    "storage": "Storage"
   },
   "fields": {
     "value": "Value",
@@ -1268,5 +1269,13 @@
     "integration": "Integration",
     "offline": "No response",
     "log": "Log"
+  },
+  "storage": {
+    "grid": "Grid",
+    "pv": "Solar",
+    "home": "Home",
+    "ok": "all good",
+    "fault": "Fault",
+    "none": "No storage found"
   }
 }

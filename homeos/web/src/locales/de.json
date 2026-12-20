@@ -79,7 +79,8 @@
     "plugin": "Plugin",
     "camera": "Kamera",
     "mail": "E-Mail",
-    "issues": "Störungen"
+    "issues": "Störungen",
+    "storage": "Speicher"
   },
   "fields": {
     "value": "Wert",
@@ -1268,5 +1269,13 @@
     "integration": "Integration",
     "offline": "Keine Antwort",
     "log": "Protokoll"
+  },
+  "storage": {
+    "grid": "Netz",
+    "pv": "Sonne",
+    "home": "Haus",
+    "ok": "alles in Ordnung",
+    "fault": "Störung",
+    "none": "Keine Speicher gefunden"
   }
 }

@@ -15,6 +15,7 @@ import SwitchWidget from '../widgets/SwitchWidget.vue'
 const IframeWidget = defineAsyncComponent(() => import('../widgets/IframeWidget.vue'))
 import DeviceWidget from '../widgets/DeviceWidget.vue'
 import RoomWidget from '../widgets/RoomWidget.vue'
+import StorageWidget from '../widgets/StorageWidget.vue'
 const PluginWidget = defineAsyncComponent(() => import('../widgets/PluginWidget.vue'))
 const CameraWidget = defineAsyncComponent(() => import('../widgets/CameraWidget.vue'))
 
@@ -23,7 +24,7 @@ const props = defineProps({ widget: Object, editing: Boolean })
 const components = {
   clock: ClockWidget, text: TextWidget, kpi: KpiWidget, gauge: GaugeWidget,
   chart: ChartWidget, calendar: CalendarWidget, mail: MailWidget, issues: IssuesWidget, switch: SwitchWidget, iframe: IframeWidget,
-  device: DeviceWidget, room: RoomWidget, plugin: PluginWidget, camera: CameraWidget,
+  device: DeviceWidget, room: RoomWidget, storage: StorageWidget, plugin: PluginWidget, camera: CameraWidget,
 }
 const needsData = ['kpi', 'gauge', 'chart', 'calendar', 'mail', 'switch']
 
