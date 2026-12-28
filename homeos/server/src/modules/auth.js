@@ -8,6 +8,8 @@ import { setupAllowed, headless } from '../system/setupnet.js'
 import { HttpError, badRequest, requirePerm } from '../core/http.js'
 import { log } from '../core/logger.js'
 import { LOCALES } from './registry.js'
+import { randomBytes } from 'node:crypto'
+import { networkInterfaces } from 'node:os'
 
 const secure = process.env.HOMEOS_SECURE_COOKIE === 'true'
 
@@ -32,6 +34,55 @@ export default async function authModule(app) {
     loginSucceeded(key, user, req.ip, pin ? 'pin' : 'password')
     reply.setCookie('homeos_session', createSession(user.id), { path: '/', httpOnly: true, sameSite: 'strict', secure, maxAge: SESSION_DAYS * 86400 })
     return publicUser(user)
+  })
+
+  const remote = new Map()
+  const lanIp = () => Object.values(networkInterfaces()).flat().find(a => a && a.family === 'IPv4' && !a.internal)?.address
+  const pending = code => { const r = remote.get(String(code)); if (!r || Date.now() - r.at > 300000) { remote.delete(String(code)); return null } return r }
+  const page = (code, msg = '') => `<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SmartBoard</title><style>body{font:17px -apple-system,system-ui,sans-serif;background:#f2f2f7;margin:0;padding:40px 20px;color:#111}form{max-width:360px;margin:auto;background:#fff;border-radius:14px;padding:22px}input,button{width:100%;box-sizing:border-box;font-size:17px;padding:12px;margin:6px 0 12px;border:1px solid #ccc;border-radius:10px}button{background:#0a84ff;color:#fff;border:0}p{text-align:center}</style></head><body><form method="post" action="${code}"><h2>SmartBoard entsperren</h2><p>${msg}</p><label>Benutzer</label><input name="name" value="admin" autocapitalize="none"><label>Passwort</label><input name="password" type="password" autofocus><button>Entsperren</button></form></body></html>`
+
+  app.addContentTypeParser('application/x-www-form-urlencoded', { parseAs: 'string' }, (req, body, done) => done(null, Object.fromEntries(new URLSearchParams(body))))
+
+  app.post('/auth/remote', { schema: { tags: ['auth'], summary: 'Start phone unlock' }, config: { public: true } }, async req => {
+    for (const [c, r] of remote) if (Date.now() - r.at > 300000) remote.delete(c)
+    if (remote.size > 50) throw new HttpError(429, 'login.blocked')
+    const code = randomBytes(12).toString('hex')
+    remote.set(code, { at: Date.now(), user: null })
+    const port = /:(\d+)$/.exec(req.headers.host ?? '')?.[1]
+    return { code, url: `http://${lanIp() ?? req.hostname}${port ? ':' + port : ''}/api/v1/auth/remote/${code}` }
+  })
+
+  app.get('/auth/remote/:code', { schema: { hide: true }, config: { public: true } }, async (req, reply) => {
+    reply.type('text/html')
+    return pending(req.params.code) ? page(req.params.code) : '<p style="font:20px sans-serif;text-align:center">Code abgelaufen</p>'
+  })
+
+  app.post('/auth/remote/:code', { schema: { hide: true }, config: { public: true } }, async (req, reply) => {
+    reply.type('text/html')
+    const r = pending(req.params.code)
+    if (!r) return '<p style="font:20px sans-serif;text-align:center">Code abgelaufen</p>'
+    const { name = '', password = '' } = req.body ?? {}
+    const key = `${req.ip}:${String(name).toLowerCase()}`
+    if (loginBlocked(key)) return page(req.params.code, 'Zu viele Versuche')
+    const user = db.prepare('SELECT * FROM users WHERE name = ? AND disabled = 0').get(String(name))
+    if (!user || !verifySecret(String(password), user.password)) {
+      loginFailed(key, req.ip, name)
+      await new Promise(res => setTimeout(res, 500))
+      return page(req.params.code, 'Falsches Passwort')
+    }
+    loginSucceeded(key, user, req.ip, 'phone')
+    r.user = user.id
+    return '<p style="font:22px sans-serif;text-align:center;padding-top:60px">✅ Entsperrt</p>'
+  })
+
+  app.get('/auth/remote/:code/status', { schema: { tags: ['auth'], summary: 'Poll phone unlock' }, config: { public: true } }, async (req, reply) => {
+    const r = pending(req.params.code)
+    if (!r?.user) return { done: false }
+    remote.delete(req.params.code)
+    const user = db.prepare('SELECT * FROM users WHERE id = ? AND disabled = 0').get(r.user)
+    if (!user) return { done: false }
+    reply.setCookie('homeos_session', createSession(user.id), { path: '/', httpOnly: true, sameSite: 'strict', secure, maxAge: SESSION_DAYS * 86400 })
+    return { done: true, user: publicUser(user) }
   })
 
   const setupNeeded = () => db.prepare('SELECT COUNT(*) c FROM users').get().c === 0

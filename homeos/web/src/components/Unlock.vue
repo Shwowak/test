@@ -3,6 +3,7 @@ import { ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '../api.js'
 import { errorText } from '../i18n.js'
+import { qrSvg } from '../qr.js'
 
 const emit = defineEmits(['unlocked'])
 const { t } = useI18n()
@@ -13,6 +14,19 @@ const password = ref('')
 const pin = ref('')
 const err = ref('')
 const busy = ref(false)
+const qr = ref('')
+let poll = null
+async function phone() {
+  if (qr.value) { qr.value = ''; clearInterval(poll); return }
+  try {
+    const { code, url } = await api('POST', '/auth/remote')
+    qr.value = qrSvg(url)
+    poll = setInterval(async () => {
+      try { const r = await api('GET', `/auth/remote/${code}/status`); if (r.done) { clearInterval(poll); emit('unlocked', r.user) } } catch {}
+    }, 2000)
+    setTimeout(() => { clearInterval(poll); qr.value = '' }, 300000)
+  } catch (e) { err.value = errorText(e) }
+}
 
 onMounted(async () => {
   try {
@@ -23,7 +37,7 @@ onMounted(async () => {
   document.querySelector('.unlock #upw')?.focus()
   window.addEventListener('keydown', onKey)
 })
-onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); clearInterval(poll) })
 
 function onKey(e) {
   if (mode.value !== 'pin' || e.target.tagName === 'INPUT') return
@@ -68,12 +82,17 @@ async function submit() {
       <div class="field"><label>{{ t('login.password') }}</label><input id="upw" v-model="password" type="password" autocomplete="current-password"></div>
       <button class="btn primary full" :disabled="busy">{{ t('unlock.submit') }}</button>
     </form>
+    <button type="button" class="btn full phone" @click="phone">📱 {{ t('unlock.phone') }}</button>
+    <div v-if="qr" class="qr"><div v-html="qr" /><p class="hint">{{ t('unlock.phone_hint') }}</p></div>
     <p v-if="err" class="err">{{ err }}</p>
   </div>
 </template>
 
 <style scoped>
 .unlock { max-width: 420px; margin: 0 auto; }
+.phone { margin-top: 12px; }
+.qr { text-align: center; margin-top: 14px; }
+.qr > div { width: 220px; margin: 0 auto; border-radius: 12px; overflow: hidden; }
 .hint { color: var(--dim); text-align: center; }
 .tabs, .users { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
 .tabs .btn { flex: 1; }

@@ -1155,7 +1155,9 @@
   "unlock": {
     "title": "Unlock",
     "hint": "Sign in to make changes. Viewing works without signing in.",
-    "submit": "Unlock"
+    "submit": "Unlock",
+    "phone": "Unlock with phone",
+    "phone_hint": "Scan the QR code with your phone and enter the password there. The phone must be on the same Wi-Fi."
   },
   "netcode": {
     "hint": "Enter the access code for this SmartBoard.",

@@ -1155,7 +1155,9 @@
   "unlock": {
     "title": "Entsperren",
     "hint": "Zum Ändern bitte anmelden. Anschauen geht ohne Anmeldung.",
-    "submit": "Entsperren"
+    "submit": "Entsperren",
+    "phone": "Mit Handy entsperren",
+    "phone_hint": "QR-Code mit dem Handy scannen und dort das Passwort eingeben. Handy muss im selben WLAN sein."
   },
   "netcode": {
     "hint": "Zugangscode für dieses SmartBoard eingeben.",
